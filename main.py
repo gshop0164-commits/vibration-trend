@@ -23,7 +23,9 @@ Method (standard library only, deterministic):
   * onset: for a spike or an abrupt step, the raw mid-band crossing with a
     walk-back over elevated readings; for a gradual rise, a linear fit of the
     centered series over the [0.2R, 0.6R] band intersected with the local
-    pre-onset level (the baseline wanders between operating levels);
+    pre-onset level (the baseline wanders between operating levels); when no
+    line fit is available, the mid-band crossing on the centered series
+    instead of the coarse episode-start midpoint;
   * confirmation requires enough readings on both sides of the onset;
   * step vs rise: a spike-recovery check, then the slope of the last segment.
 """
@@ -377,8 +379,22 @@ def solve(t, v):
                         onset_time = (tc[a - 1] + tc[a]) / 2.0 if a > 0 else tc[a]
                         onset_idx = a
             else:
-                onset_time = (tc[a - 1] + tc[a]) / 2.0 if a > 0 else tc[a]
-                onset_idx = a
+                # No usable line fit: fall back to the mid-band crossing on
+                # the centered (smoothed) series instead of the coarse
+                # episode-start midpoint — a data-driven estimate that stays
+                # inside the episode rather than at its edge.
+                thr = L0 + 0.5 * R
+                cross = None
+                for i in range(a, nc):
+                    if sc[i] > thr:
+                        cross = i
+                        break
+                if cross is None:
+                    cross = a
+                while cross > 0 and sc[cross - 1] > thr:
+                    cross -= 1
+                onset_idx = cross
+                onset_time = (tc[cross - 1] + tc[cross]) / 2.0 if cross > 0 else tc[cross]
 
     # ---------- 9. confirmation ----------
     pre_n = onset_idx
